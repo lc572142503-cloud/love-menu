@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- iOS PWA 主屏幕适配 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="我们的点菜本" />
+  <meta name="theme-color" content="#FFF5F7" />
+  <!-- 可动态更新的桌面图标 -->
+  <link id="dynamicTouchIcon" rel="apple-touch-icon" href="" />
+  <link id="dynamicFavicon" rel="icon" type="image/png" href="" />
+  <title>我们的美食碎碎念 · 情侣点菜本</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* 恋爱日记粉甜风配色与 iOS 基础变量 */
+    :root {
+      --bg-peach: #FFF5F7;
+      --card-white: #FFFFFF;
+      --pink-primary: #FF7AA2;
+      --pink-deep: #F05C8A;
+      --pink-soft: #FFE4EC;
+      --text-main: #4A2E35;
+      --text-sub: #9B7B83;
+      --border-soft: rgba(255, 122, 162, 0.16);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-peach);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      overscroll-behavior: none;
+    }
+
+    /* 毛玻璃质感 */
+    .glass-pink {
+      background: rgba(255, 245, 247, 0.85);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+    }
+
+    .glass-bar {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: saturate(180%) blur(22px);
+      -webkit-backdrop-filter: saturate(180%) blur(22px);
+    }
+
+    /* 隐藏滚动条 */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* iPhone 灵动岛与底部 Home Bar 安全区 */
+    .pt-safe { padding-top: max(12px, var(--safe-top)); }
+    .pb-safe { padding-bottom: max(16px, var(--safe-bottom)); }
+    .bottom-safe-float { bottom: calc(14px + var(--safe-bottom)); }
+
+    /* 抽屉与弹窗过渡 */
+    .sheet-backdrop { transition: opacity 0.28s cubic-bezier(0.32, 0.72, 0, 1); }
+    .sheet-panel { transition: transform 0.34s cubic-bezier(0.32, 0.72, 0, 1); }
+    .sheet-hidden .sheet-backdrop { opacity: 0; pointer-events: none; }
+    .sheet-hidden .sheet-panel { transform: translateY(105%); }
+    .sheet-hidden { pointer-events: none; }
+
+    /* 按压弹性反馈 */
+    .tap-scale { transition: transform 0.14s ease, opacity 0.14s ease; }
+    .tap-scale:active { transform: scale(0.94); opacity: 0.88; }
+
+    /* 心跳微动画 */
+    @keyframes heartBeat {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.18); }
+    }
+    .heart-beat { animation: heartBeat 2.2s infinite ease-in-out; }
+
+    /* 角标弹跳 */
+    @keyframes badgePop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.38); }
+      75% { transform: scale(0.92); }
+      100% { transform: scale(1); }
+    }
+    .badge-pop { animation: badgePop 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    /* 甜美卡片阴影 */
+    .sweet-shadow {
+      box-shadow: 0 6px 20px rgba(255, 122, 162, 0.10), 0 1px 3px rgba(74, 46, 53, 0.04);
+    }
+  </style>
+</head>
+<body class="flex flex-col h-full select-none">
+
+  <!-- 顶部恋爱封面卡片 -->
+  <header class="shrink-0 z-30 relative">
+    <div id="coverCard" class="relative pt-safe pb-4 px-4 rounded-b-[28px] overflow-hidden shadow-[0_8px_24px_rgba(255,122,162,0.18)]"
+         style="background: linear-gradient(135deg, #FFD1DF 0%, #FFE6EE 55%, #FFF0E5 100%);">
+      <!-- 背景遮罩增强文字可读性 -->
+      <div id="coverOverlay" class="absolute inset-0 bg-white/15 pointer-events-none"></div>
+
+      <!-- 顶部工具按钮行 -->
+      <div class="relative flex items-center justify-between mb-3">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/75 backdrop-blur-md text-[11px] font-semibold text-[#F05C8A] shadow-sm">
+          <span class="heart-beat">💗</span>
+          <span id="roomCodeBadge">未绑定房间</span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <!-- 同步状态点 -->
+          <div id="syncStatusPill" class="px-2 py-1 rounded-full bg-white/70 backdrop-blur-md text-[10px] font-medium text-[#9B7B83] flex items-center gap-1">
+            <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span id="syncText">本地演示</span>
+          </div>
+          <!-- 管理分类与菜品入口 -->
+          <button onclick="openManageModal('dishes')" class="tap-scale w-8 h-8 rounded-full bg-white/80 backdrop-blur-md text-[#4A2E35] flex items-center justify-center shadow-sm" title="编辑菜单">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+            </svg>
+          </button>
+          <!-- 设置与自定义桌面图标/资料 -->
+          <button onclick="openSettingsModal()" class="tap-scale w-8 h-8 rounded-full bg-white/80 backdrop-blur-md text-[#4A2E35] flex items-center justify-center shadow-sm" title="设置">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 双人头像与标题（点击编辑个人资料/背景） -->
+      <div class="relative flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <!-- 双人叠层头像 -->
+          <button onclick="openSettingsModal('profile')" class="tap-scale flex items-center shrink-0">
+            <img id="myAvatarTop" src="" alt="我" class="w-11 h-11 rounded-full object-cover border-2 border-white shadow-md bg-[#FFE4EC]" />
+            <img id="partnerAvatarTop" src="" alt="TA" class="w-11 h-11 rounded-full object-cover border-2 border-white shadow-md bg-[#FFF0E5] -ml-3" />
+          </button>
+          <div class="min-w-0" onclick="openSettingsModal('profile')">
+            <h1 id="kitchenTitle" class="text-[17px] font-extrabold text-[#4A2E35] truncate flex items-center gap-1">
+              <span>我们的美食碎碎念</span>
+            </h1>
+            <p id="coupleSubtitle" class="text-[11px] text-[#7D5660] truncate mt-0.5">点击头像或背景可随时编辑资料</p>
+          </div>
+        </div>
+
+        <!-- 快捷搜索按钮 -->
+        <button onclick="toggleSearch()" class="tap-scale w-9 h-9 rounded-full bg-white/75 backdrop-blur-md text-[#F05C8A] flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- 展开式搜索栏 -->
+      <div id="searchWrap" class="hidden relative mt-3">
+        <input
+          id="searchInput"
+          type="search"
+          oninput="handleSearch(this.value)"
+          placeholder="搜索想吃的菜名、备注或口味…"
+          class="w-full h-9 pl-9 pr-8 rounded-full bg-white/85 text-[13px] text-[#4A2E35] placeholder-[#B4949C] focus:outline-none focus:ring-2 focus:ring-[#FF7AA2]/40 shadow-inner"
+        />
+        <svg class="w-4 h-4 text-[#FF7AA2] absolute left-3 top-2.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+        </svg>
+        <button onclick="clearSearch()" class="w-5 h-5 rounded-full bg-[#FF7AA2]/30 text-white text-[12px] absolute right-2.5 top-2 flex items-center justify-center">×</button>
+      </div>
+    </div>
+
+    <!-- 横向胶囊分类栏 -->
+    <div class="px-3 pt-2.5 pb-2 flex items-center gap-2 overflow-x-auto no-scrollbar" id="categoryBar">
+      <!-- 动态渲染 -->
+    </div>
+  </header>
+
+  <!-- 菜品列表主体 -->
+  <main id="menuContainer" class="flex-1 overflow-y-auto no-scrollbar px-3.5 pb-32 pt-1 space-y-3">
+    <!-- 动态渲染 -->
+  </main>
+
+  <!-- 底部悬浮毛玻璃操作栏 -->
+  <div class="fixed left-3.5 right-3.5 bottom-safe-float z-40">
+    <div class="glass-bar rounded-[28px] sweet-shadow border border-[#FF7AA2]/20 p-2 pl-3 flex items-center justify-between gap-2">
+      <!-- 左侧点击打开想吃清单抽屉 -->
+      <button onclick="openCartDrawer()" class="tap-scale flex items-center gap-2.5 flex-1 min-w-0 text-left">
+        <div class="relative shrink-0">
+          <div class="w-11 h-11 rounded-full bg-gradient-to-br from-[#FF7AA2] to-[#FF9BB8] shadow-md shadow-[#FF7AA2]/35 flex items-center justify-center text-white text-[20px]">
+            💗
+          </div>
+          <span id="cartBadge" class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-[#4A2E35] text-white text-[11px] font-bold flex items-center justify-center shadow">0</span>
+        </div>
+        <div class="min-w-0">
+          <div id="cartTitleText" class="text-[15px] font-extrabold text-[#4A2E35] truncate">今日想吃清单</div>
+          <div id="cartSubText" class="text-[11px] text-[#9B7B83] truncate">快挑选今天想吃的吧~</div>
+        </div>
+      </button>
+
+      <!-- 右侧导出图片海报按钮 -->
+      <button id="exportPosterBtn" onclick="openExportPoster()" class="tap-scale h-10 px-4 rounded-full bg-gradient-to-r from-[#FF7AA2] to-[#F05C8A] text-white text-[13px] font-bold shadow-md shadow-[#FF7AA2]/30 shrink-0 disabled:opacity-45">
+        导出订单图
+      </button>
+    </div>
+  </div>
+
+  <!-- 1. 首次私人邀请 / 配对弹窗 -->
+  <div id="inviteModal" class="fixed inset-0 z-[70] hidden flex items-center justify-center p-5 bg-[#4A2E35]/40 backdrop-blur-sm">
+    <div class="bg-white rounded-[30px] w-full max-w-sm p-6 text-center shadow-2xl border border-[#FFE4EC]">
+      <div class="w-16 h-16 rounded-full bg-[#FFE4EC] flex items-center justify-center text-3xl mx-auto mb-3 shadow-inner">
+        💌
+      </div>
+      <h2 class="text-[20px] font-extrabold text-[#4A2E35]">欢迎来到情侣点菜本</h2>
+      <p class="text-[12px] text-[#9B7B83] mt-1.5 leading-relaxed">
+        通过 6 位私人配对码，你和对象将共享同一个实时菜单与想吃清单，外人无法访问哦~
+      </p>
+
+      <div class="mt-5 space-y-3">
+        <div>
+          <input id="initMyName" type="text" maxlength="12" placeholder="先输入你的昵称（如：阿明）"
+                 class="w-full h-11 px-4 rounded-2xl bg-[#FFF5F7] text-[14px] text-[#4A2E35] placeholder-[#B4949C] focus:outline-none focus:ring-2 focus:ring-[#FF7AA2]/40 text-center" />
+        </div>
+
+        <button onclick="createNewRoom()" class="tap-scale w-full h-12 rounded-2xl bg-gradient-to-r from-[#FF7AA2] to-[#F05C8A] text-white text-[15px] font-bold shadow-lg shadow-[#FF7AA2]/25">
+          ✨ 创建专属小馆（生成邀请码）
+        </button>
+
+        <div class="relative flex items-center py-1">
+          <div class="flex-grow border-t border-[#FFE4EC]"></div>
+          <span class="px-3 text-[11px] text-[#B4949C]">或输入对象发来的配对码</span>
+          <div class="flex-grow border-t border-[#FFE4EC]"></div>
+        </div>
+
+        <div class="flex gap-2">
+          <input id="joinCodeInput" type="text" maxlength="6" placeholder="6位配对码"
+                 class="flex-1 h-11 px-3 rounded-2xl bg-[#FFF5F7] text-[14px] font-bold tracking-widest uppercase text-[#4A2E35] placeholder-[#B4949C] focus:outline-none focus:ring-2 focus:ring-[#FF7AA2]/40 text-center" />
+          <button onclick="joinExistingRoom()" class="tap-scale px-5 h-11 rounded-2xl bg-[#FFE4EC] text-[#F05C8A] text-[14px] font-bold shrink-0">
+            加入
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 已选想吃清单抽屉（支持修改当次备注、查看谁点的、增减数量） -->
+  <div id="cartDrawer" class="fixed inset-0 z-50 sheet-hidden">
+    <div onclick="closeCartDrawer()" class="sheet-backdrop absolute inset-0 bg-[#4A2E35]/35 backdrop-blur-[2px]"></div>
+    <div class="sheet-panel absolute bottom-0 left-0 right-0 bg-[#FFF5F7] rounded-t-[28px] max-h-[78vh] flex flex-col shadow-2xl pb-safe">
+      <div class="pt-2.5 pb-1 flex justify-center bg-white rounded-t-[28px]">
+        <div class="w-10 h-1 rounded-full bg-[#FFE4EC]"></div>
+      </div>
+      <div class="px-4 py-3 bg-white border-b border-[#FFE4EC] flex items-center justify-between">
+        <h3 class="text-[16px] font-extrabold text-[#4A2E35]">想吃清单 <span id="drawerCountLabel" class="text-[12px] font-medium text-[#9B7B83]">(0道)</span></h3>
+        <button id="clearOrderBtn" onclick="handleClearOrder()" class="text-[12px] text-[#9B7B83] px-2.5 py-1 rounded-full bg-[#FFF5F7]">清空清单</button>
+      </div>
+
+      <div id="cartListContainer" class="p-3.5 overflow-y-auto no-scrollbar space-y-2.5 flex-1"></div>
+
+      <div class="px-4 pt-3 pb-2 bg-white border-t border-[#FFE4EC] flex items-center gap-2.5">
+        <button onclick="copyTextChecklist()" class="tap-scale flex-1 h-11 rounded-2xl bg-[#FFE4EC] text-[#F05C8A] text-[14px] font-bold">
+          复制文字清单
+        </button>
+        <button onclick="closeCartDrawer(); openExportPoster();" class="tap-scale flex-1 h-11 rounded-2xl bg-gradient-to-r from-[#FF7AA2] to-[#F05C8A] text-white text-[14px] font-bold shadow-md shadow-[#FF7AA2]/25">
+          生成订单图片
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 菜品添加/编辑备注弹窗（点菜时填写悄悄话） -->
+  <div id="noteModal" class="fixed inset-0 z-[60] sheet-hidden">
+    <div onclick="closeNoteModal()" class="sheet-backdrop absolute inset-0 bg-[#4A2E35]/35 backdrop-blur-[2px]"></div>
+    <div class="sheet-panel absolute bottom-0 left-0 right-0 bg-white rounded-t-[28px] p-5 pb-safe shadow-2xl">
+      <div class="w-10 h-1 rounded-full bg-[#FFE4EC] mx-auto mb-3"></div>
+      <div class="flex items-center gap-3 mb-3">
+        <div id="noteDishThumb" class="w-12 h-12 rounded-2xl bg-[#FFF5F7] overflow-hidden flex items-center justify-center text-2xl shrink-0"></div>
+        <div class="min-w-0">
+          <h3 id="noteDishName" class="text-[16px] font-extrabold text-[#4A2E35] truncate"></h3>
+          <p class="text-[11px] text-[#9B7B83]">给 TA 留个口味小备注或悄悄话吧</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-1.5 mb-3">
+        <button onclick="appendNote('少辣')" class="px-2.5 py-1 rounded-full bg-[#FFF5F7] text-[#7D5660] text-[12px]">少辣</button>
+        <button onclick="appendNote('不要香菜')" class="px-2.5 py-1 rounded-full bg-[#FFF5F7] text-[#7D5660] text-[12px]">不要香菜</button>
+        <button onclick="appendNote('不要蒜')" class="px-2.5 py-1 rounded-full bg-[#FFF5F7] text-[#7D5660] text-[12px]">不要蒜</button>
+        <button onclick="appendNote('加个煎蛋')" class="px-2.5 py-1 rounded-full bg-[#FFF5F7] text-[#7D5660] text-[12px]">加个煎蛋</button>
+        <button onclick="appendNote('做给宝吃💗')" class="px-2.5 py-1 rounded-full bg-[#FFE4EC] text-[#F05C8A] text-[12px]">做给宝吃💗</button>
+      </div>
+
+      <textarea id="noteInput" rows="2" placeholder="输入这次点菜的备注…"
+                class="w-full p-3 rounded-2xl bg-[#FFF5F7] text-[13px] text-[#4A2E35] placeholder-[#B4949C] focus:outline-none focus:ring-2 focus:ring-[#FF7AA2]/40 resize-none"></textarea>
+
+      <div class="grid grid-cols-2 gap-2.5 mt-4">
+        <button onclick="closeNoteModal()" class="tap-scale h-11 rounded-2xl bg-[#FFF5F7] text-[#7D5660] text-[14px] font-semibold">取消</button>
+        <button onclick="confirmAddWithNote()" class="tap-scale h-11 rounded-2xl bg-gradient-to-r from-[#FF7AA2] to-[#F05C8A] text-white text-[14px] font-bold shadow-md shadow-[#FF7AA2]/25">加入清单</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 菜单双向管理弹窗（新增/编辑/删除分类与菜品、上传图片） -->
+  <div id="manageModal" class="fixed inset-0 z-50 sheet-hidden">
+    <div onclick="closeManageModal()" class="sheet-backdrop absolute inset-0 bg-[#4A2E35]/40 backdrop-blur-[2px]"></div>
+    <div class="sheet-panel absolute bottom-0 left-0 right-0 bg-[#FFF5F7] rounded-t-[28px] h-[88vh] flex flex-col shadow-2xl pb-safe">
+      <div class="bg-white rounded-t-[28px] px-4 pt-3 pb-2 border-b border-[#FFE4EC] shrink-0">
+        <div class="w-10 h-1 rounded-full bg-[#FFE4EC] mx-auto mb-2"></div>
+        <div class="flex items-center justify-between">
+          <h3 class="text-[16px] font-extrabold text-[#4A2E35]">编辑菜单</h3>
+          <button onclick="closeManageModal()" class="text-[14px] font-bold text-[#F05C8A]">完成</button>
+        </div>
+        <!-- 子标签 -->
+        <div class="grid grid-cols-2 gap-2 p-1 bg-[#FFF5F7] rounded-xl mt-3">
+          <button id="tabDishes" onclick="switchManageTab('dishes')" class="h-8 rounded-lg text-[13px] font-bold bg-white text-[#F05C8A] shadow-sm">管理菜品</button>
+          <button id="tabCats" onclick="switchManageTab('cats')" class="h-8 rounded-lg text-[13px] font-bold text-[#9B7B83]">管理分类</button>
+        </div>
+      </div>
+
+      <!-- 菜品管理面板 -->
+      <div id="manageDishesPanel" class="flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-3">
+        <!-- 新增/编辑菜品表单 -->
+        <div class="bg-white rounded-2xl p-3.5 sweet-shadow space-y-3">
+          <div class="flex items-center justify-between">
+            <span id="dishFormTitle" class="text-[14px] font-extrabold text-[#4A2E35]">✨ 添加新菜品</span>
+            <button id="cancelEditDishBtn" onclick="resetDishForm()" class="hidden text-[12px] text-[#9B7B83]">取消编辑</button>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <!-- 上传菜品图片 -->
+            <label class="tap-scale relative w-16 h-16 rounded-2xl bg-[#FFF5F7] border border-dashed border-[#FF7AA2]/60 flex flex-col items-center justify-center cursor-pointer overflow-hidden shrink-0">
+              <img id="dishImgPreview" src="" class="hidden w-full h-full object-cover" />
+              <div id="dishImgPlaceholder" class="text-center">
+                <div class="text-lg">📷</div>
+                <div class="text-[9px] text-[#F05C8A]">传图片</div>
+              </div>
+              <input type="file" accept="image/*" class="hidden" onchange="handleDishImageUpload(event)" />
+            </label>
+
+            <div class="flex-1 space-y-2 min-w-0">
+              <input id="dishNameInput" type="text" placeholder="菜品名称（必填）"
+                     class="w-full h-9 px-3 rounded-xl bg-[#FFF5F7] text-[13px] text-[#4A2E35] placeholder-[#B4949C] focus:outline-none focus:ring-2 focus:ring-[#FF7AA2]/40" />
+              <select id="dishCatSelect" class="w-full h-9 px-3 rounded-xl bg-[#FFF5F7] text-[13px] text-[#4A2E35] focus:outline-none"></select>
+            </div>
+          </div>
+
+          <input id="dishDefaultNoteInput" type="text" placeholder="默认备注/口味说明（如：酸甜下饭、微辣）"
+                 class="w-full h-9 px-3 rounded-xl bg-[#FFF5F7] text-[13px] text-[#4A2E35] placeholder-[#B4949C] focus:outline-none focus:ring-2 focus:ring-[#FF7AA2]/40" />
+
+          <button onclick="saveDishItem()" class="tap-scale w-full h-10 rounded-xl bg-gradient-to-r from-[#FF7AA2] to-[#F05C8A] text-white text-[13px] font-bold shadow-sm">
+            保存菜品
+          </button>
+        </div>
+
+        <!-- 已有菜品列表 -->
+        <div id="manageDishList" class="space-y-2"></div>
+      </div>
+
+      <!-- 分类管理面板 -->
+      <div id="manageCatsPanel" class="hidden flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-3">
+        <div class="bg-white rounded-2xl p-3.5 sweet-shadow space-y-2.5">
+          <div class="text-[14px] font-extrabold text-[#4A2E35]">🏷️ 新增分类</div>
+          <div class="flex gap-2">
+            <input id="newCatIcon" type="text" maxlength="2" value="💗" class="w-12 h-10 rounded-xl bg-[#FFF5F7] text-center text-lg focus:outline-none" />
+            <input id="newCatName" type="text" placeholder="输入分类名称（如：宵夜烧烤）"
+                   class="flex-1 h-10 px-3 rounded-xl bg-[#FFF5F7] text-[13px] text-[#4A2E35] placeholder-[#B4949C] focus:outline-none focus:ring-2 focus:ring-[#FF7AA2]/40" />
+            <button onclick="addCategory()" class="tap-scale px-4 h-10 rounded-xl bg-[#FF7AA2] text-white text-[13px] font-bold shrink-0">添加</button>
+          </div>
+        </div>
+        <div id="manageCatList" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 设置弹窗（个人资料、背景、自定义桌面图标、私人邀请码） -->
+  <div id="settingsModal" class="fixed inset-0 z-50 sheet-hidden">
+    <div onclick="closeSettingsModal()" class="sheet-backdrop absolute inset-0 bg-[#4A2E35]/40 backdrop-blur-[2px]"></div>
+    <div class="sheet-panel absolute bottom-0 left-0 right-0 bg-[#FFF5F7] rounded-t-[28px] h-[88vh] flex flex-col shadow-2xl pb-safe">
+      <div class="bg-white rounded-t-[28px] px-4 pt-3 pb-3 border-b border-[#FFE4EC] flex items-center justify-between shrink-0">
+        <span class="w-8"></span>
+        <h3 class="text-[16px] font-extrabold text-[#4A2E35]">小馆设置</h3>
+        <button onclick="closeSettingsModal()" class="text-[14px] font-bold text-[#F05C8A]">完成</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-3.5">
+        <!-- 个人资料与背景 -->
+        <section class="bg-white rounded-2xl p-4 sweet-shadow space-y-3">
+          <h4 class="text-[14px] font-extrabold text-[#4A2E35]">👩‍❤️‍👨 个人资料与封面</h4>
+          <div class="flex items-center gap-3">
+            <label class="tap-scale relative cursor-pointer shrink-0">
+              <img id="editMyAvatarPreview" src="" class="w-16 h-16 rounded-full object-cover border-2 border-[#FF7AA2]/40 bg-[#FFE4EC]" />
+              <span class="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-[#FF7AA2] text-white text-[11px] flex items-center justify-center shadow">📷</span>
+              <input type="file" accept="image/*" class="hidden" onchange="handleMyAvatarUpload(event)" />
+            </label>
+            <div class="flex-1 space-y-2">
+              <input id="editMyNameInput" type="text" maxlength="12" placeholder="我的昵称"
+                     class="w-full h-9 px-3 rounded-xl bg-[#FFF5F7] text-[13px] text-[#4A2E35] focus:outline-none focus:ring-2 focus:ring-[#FF7AA2]/40" />
+              <input id="editKitchenTitleInput" type="text" maxlength="18" placeholder="小馆标题（如：我们的美食碎碎念）"
+                     class="w-full h-9 px-3 rounded-xl bg-[#FFF5F7] text-[13px] text-[#4A2E35] focus:outline-none focus:ring-2 focus:ring-[#FF7AA2]/40" />
+            </div>
+          </div>
+
+          <!-- 封面背景上传 -->
+          <div class="pt-1">
+            <div class="text-[12px] text-[#9B7B83] mb-2">顶部封面背景</div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button onclick="setCoverPreset('linear-gradient(135deg, #FFD1DF 0%, #FFE6EE 55%, #FFF0E5 100%)')" class="w-8 h-8 rounded-full border-2 border-white shadow" style="background:linear-gradient(135deg,#FFD1DF,#FFF0E5)"></button>
+              <button onclick="setCoverPreset('linear-gradient(135deg, #FF9BB8 0%, #FFD6E4 100%)')" class="w-8 h-8 rounded-full border-2 border-white shadow" style="background:linear-gradient(135deg,#FF9BB8,#FFD6E4)"></button>
+              <button onclick="setCoverPreset('linear-gradient(135deg, #FFE2C6 0%, #FFD1DC 100%)')" class="w-8 h-8 rounded-full border-2 border-white shadow" style="background:linear-gradient(135deg,#FFE2C6,#FFD1DC)"></button>
+              <button onclick="setCoverPreset('linear-gradient(135deg, #E8D5FF 0%, #FFE1EC 100%)')" class="w-8 h-8 rounded-full border-2 border-white shadow" style="background:linear-gradient(135deg,#E8D5FF,#FFE1EC)"></button>
+              <label class="tap-scale px-3 h-8 rounded-full bg-[#FFE4EC] text-[#F05C8A] text-[12px] font-bold flex items-center cursor-pointer">
+                上传背景图
+                <input type="file" accept="image/*" class="hidden" onchange="handleCoverUpload(event)" />
+              </label>
+            </div>
+          </div>
+
+          <button onclick="saveProfileSettings()" class="tap-scale w-full h-10 rounded-xl bg-gradient-to-r from-[#FF7AA2] to-[#F05C8A] text-white text-[13px] font-bold">
+            保存资料与封面
+          </button>
+        </section>
+
+        <!-- 自定义 iOS 桌面图标 -->
+        <section class="bg-white rounded-2xl p-4 sweet-shadow space-y-3">
+          <h4 class="text-[14px] font-extrabold text-[#4A2E35]">📱 自定义 iOS 主屏幕图标</h4>
+          <div class="flex items-center gap-3.5">
+            <img id="customIconPreview" src="" alt="图标预览" class="w-16 h-16 rounded-[18px] object-cover border border-[#FFE4EC] shadow-md bg-[#FFE4EC] shrink-0" />
+            <div class="flex-1 text-[11px] text-[#7D5660] leading-relaxed">
+              上传喜欢的合照或可爱图标，自动裁切为正方形并更新页面桌面图标。
+            </div>
+          </div>
+          <label class="tap-scale w-full h-10 rounded-xl bg-[#FFE4EC] text-[#F05C8A] text-[13px] font-bold flex items-center justify-center cursor-pointer">
+            从相册上传新桌面图标
+            <input type="file" accept="image/*" class="hidden" onchange="handleAppIconUpload(event)" />
+          </label>
+          <div class="bg-[#FFF5F7] rounded-xl p-2.5 text-[11px] text-[#7D5660] leading-relaxed">
+            <strong>添加到 iPhone 主屏幕步骤：</strong><br />
+            1. 使用 iPhone 自带 <strong>Safari</strong> 打开本页面；<br />
+            2. 点击底部中间的「分享」按钮 ⬆️；<br />
+            3. 选择「添加到主屏幕」，即可看到自定义图标。
+          </div>
+        </section>
+
+        <!-- 私人邀请码与配对 -->
+        <section class="bg-white rounded-2xl p-4 sweet-shadow space-y-2.5">
+          <h4 class="text-[14px] font-extrabold text-[#4A2E35]">💌 私人邀请与配对</h4>
+          <div class="flex items-center justify-between bg-[#FFF5F7] rounded-xl px-3.5 py-2.5">
+            <div>
+              <div class="text-[11px] text-[#9B7B83]">当前小馆邀请码</div>
+              <div id="settingsRoomCode" class="text-[20px] font-extrabold tracking-widest text-[#F05C8A]">------</div>
+            </div>
+            <button onclick="copyRoomCode()" class="tap-scale px-3.5 h-8 rounded-full bg-[#FF7AA2] text-white text-[12px] font-bold">复制邀请码</button>
+          </div>
+          <div class="text-[11px] text-[#9B7B83] leading-relaxed">
+            把 6 位邀请码发给对象，TA 打开本应用后输入即可实时共享菜单和想吃清单。
+          </div>
+          <button onclick="openSwitchRoom()" class="w-full h-9 rounded-xl border border-[#FFE4EC] text-[12px] text-[#9B7B83] font-semibold">
+            切换 / 重新加入其他房间
+          </button>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. 导出订单长图海报弹窗 -->
+  <div id="posterModal" class="fixed inset-0 z-[65] hidden flex items-center justify-center p-4 bg-[#4A2E35]/55 backdrop-blur-sm">
+    <div class="bg-white rounded-[28px] w-full max-w-sm max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#FFE4EC] flex items-center justify-between shrink-0">
+        <span class="text-[15px] font-extrabold text-[#4A2E35]">💗 专属订单海报</span>
+        <button onclick="closeExportPoster()" class="w-7 h-7 rounded-full bg-[#FFF5F7] text-[#9B7B83] flex items-center justify-center text-lg">×</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto no-scrollbar p-3 bg-[#FFF5F7] flex flex-col items-center">
+        <img id="posterPreviewImg" src="" alt="订单海报预览" class="w-full rounded-2xl shadow-lg border border-white" />
+        <p class="text-[11px] text-[#9B7B83] mt-2.5 text-center">iOS 提示：也可以直接<strong>长按上方图片</strong>保存或发送给对象</p>
+      </div>
+
+      <div class="p-3 bg-white border-t border-[#FFE4EC] grid grid-cols-2 gap-2.5 shrink-0">
+        <button onclick="downloadPosterImage()" class="tap-scale h-11 rounded-2xl bg-[#FFE4EC] text-[#F05C8A] text-[14px] font-bold">
+          保存图片
+        </button>
+        <button onclick="sharePosterImage()" class="tap-scale h-11 rounded-2xl bg-gradient-to-r from-[#FF7AA2] to-[#F05C8A] text-white text-[14px] font-bold shadow-md shadow-[#FF7AA2]/25">
+          分享给 TA
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 隐藏 Canvas 用于绘制订单海报 -->
+  <canvas id="posterCanvas" class="hidden"></canvas>
+
+  <!-- 轻提示 Toast -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[80] pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toastMsg" class="px-4 py-2 rounded-full bg-[#4A2E35]/90 text-white text-[13px] font-medium shadow-lg whitespace-nowrap"></div>
+  </div>
+
+  <!-- Firebase 云端同步 + 完整应用逻辑 -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // 生成默认 SVG 头像（避免无图空白）
+    function makeDefaultAvatar(emoji, bg) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" rx="64" fill="${bg}"/><text x="50%" y="56%" font-size="62" text-anchor="middle" dominant-baseline="middle">${emoji}</text></svg>`;
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+
+    const DEFAULT_MY_AVATAR = makeDefaultAvatar('🐻', '#FFE4EC');
+    const DEFAULT_PARTNER_AVATAR = makeDefaultAvatar('🐰', '#FFF0E5');
+    const DEFAULT_APP_ICON = makeDefaultAvatar('💗', '#FFD1DF');
+
+    // 预置温馨家常菜与饮品
+    const DEFAULT_CATEGORIES = [
+      { id: 'c_love', name: '甜蜜心头好', icon: '💗' },
+      { id: 'c_hot', name: '热气腾腾', icon: '🍲' },
+      { id: 'c_home', name: '家常美味', icon: '🍳' },
+      { id: 'c_drink', name: '冰爽饮品', icon: '🧋' }
+    ];
+
+    const DEFAULT_DISHES = [
+      { id: 'd1', cat: 'c_love', name: '油泼排骨', emoji: '🍖', image: '', note: '外酥里嫩，记得少放一点辣哦' },
+      { id: 'd2', cat: 'c_home', name: '番茄炒蛋', emoji: '🍅', image: '', note: '多留一点汤汁拌米饭超香' },
+      { id: 'd3', cat: 'c_hot', name: '玉米排骨汤', emoji: '🌽', image: '', note: '甜玉米多放几段，暖胃又清爽' },
+      { id: 'd4', cat: 'c_drink', name: '冰美式', emoji: '☕', image: '', note: '少冰不加糖，早安续命神器' },
+      { id: 'd5', cat: 'c_drink', name: '草莓牛奶', emoji: '🍓', image: '', note: '捣碎新鲜草莓配冰鲜奶~' },
+      { id: 'd6', cat: 'c_love', name: '蒜蓉粉丝虾', emoji: '🦐', image: '', note: '虾线挑干净，粉丝吸满蒜香' }
+    ];
+
+    // 全局状态
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'couple-love-menu';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let cloudEnabled = false;
+    let unsubRoom = null;
+
+    let state = {
+      roomCode: localStorage.getItem('love_room_code') || '',
+      myId: localStorage.getItem('love_my_id') || ('u_' + Math.random().toString(36).slice(2, 9)),
+      myName: localStorage.getItem('love_my_name') || '我',
+      myAvatar: localStorage.getItem('love_my_avatar') || DEFAULT_MY_AVATAR,
+      appIcon: localStorage.getItem('love_app_icon') || DEFAULT_APP_ICON,
+      activeCat: 'all',
+      searchQuery: '',
+      // 共享数据（同步到云端或 localStorage）
+      roomData: {
+        title: '我们的美食碎碎念',
+        coverBg: 'linear-gradient(135deg, #FFD1DF 0%, #FFE6EE 55%, #FFF0E5 100%)',
+        coverImg: '',
+        members: {},
+        categories: DEFAULT_CATEGORIES,
+        dishes: DEFAULT_DISHES,
+        order: [] // { key, dishId, name, emoji, image, qty, note, addedBy, addedByName, addedByAvatar }
+      },
+      // 临时编辑状态
+      editingDishId: null,
+      tempDishImg: '',
+      pendingNoteDish: null,
+      clearArmed: false,
+      lastPosterDataUrl: ''
+    };
+
+    localStorage.setItem('love_my_id', state.myId);
+
+    // 通用图片压缩裁切为 Base64
+    function compressImage(file, maxSize = 480, square = false, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            if (square) {
+              const s = Math.min(img.width, img.height);
+              const sx = (img.width - s) / 2;
+              const sy = (img.height - s) / 2;
+              canvas.width = maxSize;
+              canvas.height = maxSize;
+              ctx.drawImage(img, sx, sy, s, s, 0, 0, maxSize, maxSize);
+            } else {
+              let w = img.width, h = img.height;
+              if (w > maxSize || h > maxSize) {
+                if (w > h) { h = Math.round(h * maxSize / w); w = maxSize; }
+                else { w = Math.round(w * maxSize / h); h = maxSize; }
+              }
+              canvas.width = w;
+              canvas.height = h;
+              ctx.drawImage(img, 0, 0, w, h);
+            }
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(window._tTimer);
+      window._tTimer = setTimeout(() => el.classList.add('opacity-0'), 2000);
+    }
+
+    // 应用 iOS 桌面图标
+    function applyTouchIcon(dataUrl) {
+      document.getElementById('dynamicTouchIcon').href = dataUrl;
+      document.getElementById('dynamicFavicon').href = dataUrl;
+      document.getElementById('customIconPreview').src = dataUrl;
+    }
+
+    // 初始化 Firebase（若环境未配置则优雅回退到 localStorage）
+    async function initCloud() {
+      try {
+        const firebaseConfig = {
+      apiKey: "AIzaSyAmEjU_neNLpbtOW0TuVvMt6Xq6lR9Ihmw",
+      authDomain: "love-menu-1f1fb.firebaseapp.com",
+      databaseURL: "https://love-menu-1f1fb-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "love-menu-1f1fb",
+      storageBucket: "love-menu-1f1fb.firebasestorage.app",
+      messagingSenderId: "411276116904",
+      appId: "1:411276116904:web:abc8a26c2081d38880d39d"
+    };
+    const app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    await signInAnonymously(auth);
+    currentUser = auth.currentUser;
+    cloudEnabled = !!currentUser;
+      } catch (err) {
+        cloudEnabled = false;
+      }
+      updateSyncBadge();
+    }
+
+    function updateSyncBadge() {
+      const dot = document.getElementById('syncDot');
+      const txt = document.getElementById('syncText');
+      if (cloudEnabled) {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+        txt.textContent = '实时同步';
+      } else {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-[#FF7AA2]';
+        txt.textContent = '本地预览';
+      }
+    }
+
+    function getLocalRoomKey(code) {
+      return `love_room_data_${code}`;
+    }
+
+    // 同步写入房间数据
+    async function pushRoomData() {
+      if (!state.roomCode) return;
+      state.roomData.members[state.myId] = {
+        name: state.myName,
+        avatar: state.myAvatar,
+        updatedAt: Date.now()
+      };
+      // 保存本地缓存
+      try {
+        localStorage.setItem(getLocalRoomKey(state.roomCode), JSON.stringify(state.roomData));
+      } catch (e) {
+        showToast('图片可能过大，请换一张小图试试');
+      }
+      // 同步到 Firestore
+      if (cloudEnabled && db && currentUser) {
+        try {
+          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'couple_rooms', state.roomCode);
+          await setDoc(ref, state.roomData);
+        } catch (err) {
+          console.warn('云端同步失败:', err);
+        }
+      }
+      renderAll();
+    }
+
+    // 监听房间数据
+    function subscribeRoom(code) {
+      if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+      state.roomCode = code;
+      localStorage.setItem('love_room_code', code);
+
+      // 先加载本地缓存
+      const cached = localStorage.getItem(getLocalRoomKey(code));
+      if (cached) {
+        try { state.roomData = JSON.parse(cached); } catch (e) {}
+      }
+      // 确保自己在成员列表里
+      state.roomData.members = state.roomData.members || {};
+      state.roomData.members[state.myId] = { name: state.myName, avatar: state.myAvatar, updatedAt: Date.now() };
+      renderAll();
+
+      if (cloudEnabled && db && currentUser) {
+        const ref = doc(db, 'artifacts', appId, 'public', 'data', 'couple_rooms', code);
+        unsubRoom = onSnapshot(ref, (snap) => {
+          if (snap.exists()) {
+            state.roomData = snap.data();
+            state.roomData.categories = state.roomData.categories || DEFAULT_CATEGORIES;
+            state.roomData.dishes = state.roomData.dishes || [];
+            state.roomData.order = state.roomData.order || [];
+            state.roomData.members = state.roomData.members || {};
+            localStorage.setItem(getLocalRoomKey(code), JSON.stringify(state.roomData));
+            renderAll();
+          } else {
+            pushRoomData();
+          }
+        }, (err) => {
+          console.warn('监听房间失败:', err);
+        });
+      }
+    }
+
+    // 获取伴侣资料
+    function getPartnerProfile() {
+      const members = state.roomData.members || {};
+      const otherKey = Object.keys(members).find(k => k !== state.myId);
+      if (otherKey) {
+        return { name: members[otherKey].name || '我的宝贝', avatar: members[otherKey].avatar || DEFAULT_PARTNER_AVATAR };
+      }
+      return { name: '等待TA加入', avatar: DEFAULT_PARTNER_AVATAR };
+    }
+
+    // 渲染顶部封面
+    function renderHeader() {
+      document.getElementById('roomCodeBadge').textContent = state.roomCode ? `小馆 ${state.roomCode}` : '未绑定房间';
+      document.getElementById('settingsRoomCode').textContent = state.roomCode || '------';
+      document.getElementById('kitchenTitle').textContent = state.roomData.title || '我们的美食碎碎念';
+
+      const partner = getPartnerProfile();
+      document.getElementById('myAvatarTop').src = state.myAvatar;
+      document.getElementById('partnerAvatarTop').src = partner.avatar;
+      document.getElementById('coupleSubtitle').textContent = `${state.myName} & ${partner.name} · 共享今日想吃清单`;
+
+      const cover = document.getElementById('coverCard');
+      if (state.roomData.coverImg) {
+        cover.style.background = `url(${state.roomData.coverImg}) center/cover no-repeat`;
+        document.getElementById('coverOverlay').className = 'absolute inset-0 bg-white/45 backdrop-blur-[1px] pointer-events-none';
+      } else {
+        cover.style.background = state.roomData.coverBg || 'linear-gradient(135deg, #FFD1DF 0%, #FFE6EE 55%, #FFF0E5 100%)';
+        document.getElementById('coverOverlay').className = 'absolute inset-0 bg-white/10 pointer-events-none';
+      }
+    }
+
+    // 渲染分类胶囊
+    function renderCategories() {
+      const bar = document.getElementById('categoryBar');
+      const cats = [{ id: 'all', name: '全部', icon: '✨' }, ...(state.roomData.categories || [])];
+      bar.innerHTML = cats.map(c => {
+        const active = state.activeCat === c.id;
+        return `
+          <button onclick="window.selectCat('${c.id}')"
+                  class="tap-scale px-3.5 h-8 rounded-full text-[12px] font-bold flex items-center gap-1 shrink-0 transition-all ${
+                    active
+                      ? 'bg-gradient-to-r from-[#FF7AA2] to-[#F05C8A] text-white shadow-sm shadow-[#FF7AA2]/30'
+                      : 'bg-white text-[#7D5660] border border-[#FFE4EC]'
+                  }">
+            <span>${c.icon || '💗'}</span>
+            <span>${c.name}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // 渲染菜品列表
+    function renderMenu() {
+      const container = document.getElementById('menuContainer');
+      const q = state.searchQuery.trim().toLowerCase();
+      let list = state.roomData.dishes || [];
+
+      if (state.activeCat !== 'all') {
+        list = list.filter(d => d.cat === state.activeCat);
+      }
+      if (q) {
+        list = list.filter(d => (d.name || '').toLowerCase().includes(q) || (d.note || '').toLowerCase().includes(q));
+      }
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="py-16 text-center">
+            <div class="text-4xl mb-2">🍰</div>
+            <p class="text-[13px] text-[#9B7B83]">这里还没有菜品哦，点击右上角「+」添加吧~</p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(dish => {
+        const orderedItems = (state.roomData.order || []).filter(o => o.dishId === dish.id);
+        const totalQty = orderedItems.reduce((s, o) => s + o.qty, 0);
+        const whoAvatars = [...new Map(orderedItems.map(o => [o.addedBy, o.addedByAvatar])).values()].slice(0, 2);
+
+        return `
+          <article class="bg-white rounded-[22px] p-2.5 sweet-shadow flex items-center gap-3 border border-[#FFE4EC]/60">
+            <!-- 菜品图或Emoji -->
+            <div class="w-[78px] h-[78px] rounded-[18px] bg-[#FFF5F7] overflow-hidden flex items-center justify-center shrink-0 border border-[#FFE4EC]">
+              ${dish.image
+                ? `<img src="${dish.image}" alt="${dish.name}" class="w-full h-full object-cover" />`
+                : `<span class="text-[38px]">${dish.emoji || '🍽️'}</span>`
+              }
+            </div>
+
+            <!-- 菜品信息 -->
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-[15px] font-extrabold text-[#4A2E35] truncate">${dish.name}</h3>
+                <button onclick="window.openEditDish('${dish.id}')" class="text-[11px] text-[#B4949C] px-1.5 py-0.5 rounded-full active:bg-[#FFF5F7]">编辑</button>
+              </div>
+              <p class="text-[11px] text-[#9B7B83] line-clamp-2 mt-0.5">${dish.note || '写下你们喜欢的做法和备注吧~'}</p>
+
+              <div class="flex items-center justify-between mt-2">
+                <!-- 已点人小头像角标 -->
+                <div class="flex items-center gap-1 min-w-0">
+                  ${whoAvatars.length > 0
+                    ? `<div class="flex items-center">
+                         ${whoAvatars.map((av, idx) => `<img src="${av}" class="w-5 h-5 rounded-full object-cover border border-white shadow-sm ${idx > 0 ? '-ml-1.5' : ''}" />`).join('')}
+                       </div>
+                       <span class="text-[10px] text-[#F05C8A] font-semibold">已点 ${totalQty} 份</span>`
+                    : `<span class="text-[10px] text-[#C8AFB5]">点右下角加入清单</span>`
+                  }
+                </div>
+
+                <!-- 点菜/备注按钮 -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="window.openNoteModal('${dish.id}')" class="tap-scale px-2 h-7 rounded-full bg-[#FFF5F7] text-[#F05C8A] text-[11px] font-bold">备注</button>
+                  <button onclick="window.quickOrderDish('${dish.id}')" class="tap-scale w-7 h-7 rounded-full bg-gradient-to-br from-[#FF7AA2] to-[#F05C8A] text-white text-[17px] font-bold flex items-center justify-center shadow-sm shadow-[#FF7AA2]/30 leading-none">+</button>
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // 渲染底部悬浮栏
+    function renderBottomBar() {
+      const order = state.roomData.order || [];
+      const total = order.reduce((s, o) => s + o.qty, 0);
+      const badge = document.getElementById('cartBadge');
+      const title = document.getElementById('cartTitleText');
+      const sub = document.getElementById('cartSubText');
+      const btn = document.getElementById('exportPosterBtn');
+
+      if (total > 0) {
+        badge.textContent = total;
+        badge.classList.remove('hidden');
+        title.textContent = `已选 ${total} 道菜`;
+        sub.textContent = '点这里查看明细与修改备注';
+        btn.disabled = false;
+      } else {
+        badge.classList.add('hidden');
+        title.textContent = '今日想吃清单';
+        sub.textContent = '快挑选今天想吃的吧~';
+        btn.disabled = true;
+      }
+    }
+
+    function triggerPop() {
+      const badge = document.getElementById('cartBadge');
+      badge.classList.remove('badge-pop');
+      void badge.offsetWidth;
+      badge.classList.add('badge-pop');
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderCategories();
+      renderMenu();
+      renderBottomBar();
+    }
+
+    // ---- 暴露给 HTML 的交互函数 ----
+    window.selectCat = (id) => { state.activeCat = id; renderCategories(); renderMenu(); };
+
+    window.toggleSearch = () => {
+      const wrap = document.getElementById('searchWrap');
+      wrap.classList.toggle('hidden');
+      if (!wrap.classList.contains('hidden')) setTimeout(() => document.getElementById('searchInput').focus(), 100);
+      else window.clearSearch();
+    };
+    window.handleSearch = (v) => { state.searchQuery = v; renderMenu(); };
+    window.clearSearch = () => {
+      document.getElementById('searchInput').value = '';
+      state.searchQuery = '';
+      renderMenu();
+    };
+
+    // 私人邀请房间创建/加入
+    window.createNewRoom = () => {
+      const name = document.getElementById('initMyName').value.trim();
+      if (name) { state.myName = name; localStorage.setItem('love_my_name', name); }
+      const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+      state.roomData = {
+        title: '我们的美食碎碎念',
+        coverBg: 'linear-gradient(135deg, #FFD1DF 0%, #FFE6EE 55%, #FFF0E5 100%)',
+        coverImg: '',
+        members: { [state.myId]: { name: state.myName, avatar: state.myAvatar, updatedAt: Date.now() } },
+        categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)),
+        dishes: JSON.parse(JSON.stringify(DEFAULT_DISHES)),
+        order: []
+      };
+      document.getElementById('inviteModal').classList.add('hidden');
+      subscribeRoom(code);
+      pushRoomData();
+      showToast(`已创建专属小馆：${code}`);
+    };
+
+    window.joinExistingRoom = () => {
+      const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
+      if (code.length < 4) { showToast('请输入有效的配对码'); return; }
+      const name = document.getElementById('initMyName').value.trim();
+      if (name) { state.myName = name; localStorage.setItem('love_my_name', name); }
+      document.getElementById('inviteModal').classList.add('hidden');
+      subscribeRoom(code);
+      pushRoomData();
+      showToast(`已进入小馆 ${code}`);
+    };
+
+    window.copyRoomCode = () => {
+      if (!state.roomCode) return;
+      const ta = document.createElement('textarea');
+      ta.value = state.roomCode;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('邀请码已复制，快发给对象吧~');
+    };
+
+    window.openSwitchRoom = () => {
+      window.closeSettingsModal();
+      document.getElementById('inviteModal').classList.remove('hidden');
+    };
+
+    // 点菜与备注
+    window.quickOrderDish = (dishId, customNote = '') => {
+      const dish = (state.roomData.dishes || []).find(d => d.id === dishId);
+      if (!dish) return;
+      const note = customNote.trim();
+      const key = `${dish.id}__${state.myId}__${note}`;
+      state.roomData.order = state.roomData.order || [];
+      const existing = state.roomData.order.find(o => o.key === key);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        state.roomData.order.push({
+          key,
+          dishId: dish.id,
+          name: dish.name,
+          emoji: dish.emoji || '🍽️',
+          image: dish.image || '',
+          qty: 1,
+          note,
+          addedBy: state.myId,
+          addedByName: state.myName,
+          addedByAvatar: state.myAvatar
+        });
+      }
+      pushRoomData();
+      triggerPop();
+      showToast(`已加入「${dish.name}」`);
+    };
+
+    window.openNoteModal = (dishId) => {
+      const dish = (state.roomData.dishes || []).find(d => d.id === dishId);
+      if (!dish) return;
+      state.pendingNoteDish = dish;
+      document.getElementById('noteDishName').textContent = dish.name;
+      document.getElementById('noteDishThumb').innerHTML = dish.image
+        ? `<img src="${dish.image}" class="w-full h-full object-cover" />`
+        : `<span>${dish.emoji || '🍽️'}</span>`;
+      document.getElementById('noteInput').value = '';
+      document.getElementById('noteModal').classList.remove('sheet-hidden');
+    };
+    window.closeNoteModal = () => document.getElementById('noteModal').classList.add('sheet-hidden');
+    window.appendNote = (txt) => {
+      const el = document.getElementById('noteInput');
+      if (!el.value.includes(txt)) el.value = el.value ? `${el.value}，${txt}` : txt;
+    };
+    window.confirmAddWithNote = () => {
+      if (!state.pendingNoteDish) return;
+      window.quickOrderDish(state.pendingNoteDish.id, document.getElementById('noteInput').value);
+      window.closeNoteModal();
+    };
+
+    // 想吃清单抽屉
+    window.openCartDrawer = () => {
+      state.clearArmed = false;
+      document.getElementById('clearOrderBtn').textContent = '清空清单';
+      renderCartDrawer();
+      document.getElementById('cartDrawer').classList.remove('sheet-hidden');
+    };
+    window.closeCartDrawer = () => document.getElementById('cartDrawer').classList.add('sheet-hidden');
+
+    function renderCartDrawer() {
+      const order = state.roomData.order || [];
+      const total = order.reduce((s, o) => s + o.qty, 0);
+      document.getElementById('drawerCountLabel').textContent = `(${total}道)`;
+      const list = document.getElementById('cartListContainer');
+      if (order.length === 0) {
+        list.innerHTML = `<div class="py-12 text-center text-[13px] text-[#9B7B83]">清单还是空的，快去点菜吧~</div>`;
+        return;
+      }
+      list.innerHTML = order.map(item => `
+        <div class="bg-white rounded-2xl p-3 sweet-shadow flex items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-11 h-11 rounded-xl bg-[#FFF5F7] overflow-hidden flex items-center justify-center text-2xl shrink-0">
+              ${item.image ? `<img src="${item.image}" class="w-full h-full object-cover" />` : (item.emoji || '🍽️')}
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[14px] font-bold text-[#4A2E35] truncate">${item.name}</span>
+              </div>
+              <div class="flex items-center gap-1 mt-0.5">
+                <img src="${item.addedByAvatar || DEFAULT_MY_AVATAR}" class="w-4 h-4 rounded-full object-cover" />
+                <span class="text-[10px] text-[#F05C8A] font-medium">${item.addedByName || '我'} 点选</span>
+              </div>
+              ${item.note ? `<div class="text-[11px] text-[#7D5660] bg-[#FFF5F7] px-2 py-0.5 rounded-lg mt-1 inline-block">“${item.note}”</div>` : ''}
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="window.updateOrderQty('${item.key}', -1)" class="tap-scale w-7 h-7 rounded-full border border-[#FF7AA2]/40 text-[#F05C8A] font-bold flex items-center justify-center">−</button>
+            <span class="text-[13px] font-bold min-w-[14px] text-center">${item.qty}</span>
+            <button onclick="window.updateOrderQty('${item.key}', 1)" class="tap-scale w-7 h-7 rounded-full bg-[#FF7AA2] text-white font-bold flex items-center justify-center">+</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.updateOrderQty = (key, delta) => {
+      const idx = (state.roomData.order || []).findIndex(o => o.key === key);
+      if (idx > -1) {
+        state.roomData.order[idx].qty += delta;
+        if (state.roomData.order[idx].qty <= 0) state.roomData.order.splice(idx, 1);
+      }
+      pushRoomData();
+      renderCartDrawer();
+      if ((state.roomData.order || []).length === 0) window.closeCartDrawer();
+    };
+
+    window.handleClearOrder = () => {
+      if (!state.clearArmed) {
+        state.clearArmed = true;
+        document.getElementById('clearOrderBtn').textContent = '确认清空?';
+        showToast('再次点击确认清空清单');
+        return;
+      }
+      state.roomData.order = [];
+      state.clearArmed = false;
+      pushRoomData();
+      window.closeCartDrawer();
+      showToast('已清空清单');
+    };
+
+    window.copyTextChecklist = () => {
+      const order = state.roomData.order || [];
+      if (order.length === 0) return;
+      const lines = [
+        `💗 ${state.roomData.title} · 今日想吃清单`,
+        `--------------------------`,
+        ...order.map((o, i) => `${i + 1}. ${o.name} x${o.qty}（${o.addedByName}）${o.note ? `\n   备注：${o.note}` : ''}`),
+        `--------------------------`,
+        `共 ${order.reduce((s, o) => s + o.qty, 0)} 道菜，开饭啦~`
+      ];
+      const ta = document.createElement('textarea');
+      ta.value = lines.join('\n');
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('文字清单已复制，去微信粘贴吧~');
+    };
+
+    // 菜单管理（双向增删改）
+    window.openManageModal = (tab = 'dishes') => {
+      window.switchManageTab(tab);
+      renderManageLists();
+      document.getElementById('manageModal').classList.remove('sheet-hidden');
+    };
+    window.closeManageModal = () => document.getElementById('manageModal').classList.add('sheet-hidden');
+
+    window.switchManageTab = (tab) => {
+      const dTab = document.getElementById('tabDishes');
+      const cTab = document.getElementById('tabCats');
+      const dPanel = document.getElementById('manageDishesPanel');
+      const cPanel = document.getElementById('manageCatsPanel');
+      if (tab === 'dishes') {
+        dTab.className = 'h-8 rounded-lg text-[13px] font-bold bg-white text-[#F05C8A] shadow-sm';
+        cTab.className = 'h-8 rounded-lg text-[13px] font-bold text-[#9B7B83]';
+        dPanel.classList.remove('hidden');
+        cPanel.classList.add('hidden');
+      } else {
+        cTab.className = 'h-8 rounded-lg text-[13px] font-bold bg-white text-[#F05C8A] shadow-sm';
+        dTab.className = 'h-8 rounded-lg text-[13px] font-bold text-[#9B7B83]';
+        cPanel.classList.remove('hidden');
+        dPanel.classList.add('hidden');
+      }
+      renderManageLists();
+    };
+
+    function renderManageLists() {
+      // 分类下拉框
+      const sel = document.getElementById('dishCatSelect');
+      const cats = state.roomData.categories || [];
+      sel.innerHTML = cats.map(c => `<option value="${c.id}">${c.icon || '💗'} ${c.name}</option>`).join('');
+
+      // 已有菜品列表
+      const dishList = document.getElementById('manageDishList');
+      dishList.innerHTML = (state.roomData.dishes || []).map(d => `
+        <div class="bg-white rounded-2xl p-2.5 flex items-center justify-between gap-2 sweet-shadow">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-[#FFF5F7] overflow-hidden flex items-center justify-center text-xl shrink-0">
+              ${d.image ? `<img src="${d.image}" class="w-full h-full object-cover" />` : (d.emoji || '🍽️')}
+            </div>
+            <div class="min-w-0">
+              <div class="text-[13px] font-bold text-[#4A2E35] truncate">${d.name}</div>
+              <div class="text-[11px] text-[#9B7B83] truncate">${d.note || '无默认备注'}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="window.openEditDish('${d.id}')" class="px-2.5 py-1 rounded-lg bg-[#FFF5F7] text-[#F05C8A] text-[11px] font-bold">编辑</button>
+            <button onclick="window.deleteDish('${d.id}')" class="px-2.5 py-1 rounded-lg bg-black/[0.04] text-[#9B7B83] text-[11px]">删除</button>
+          </div>
+        </div>
+      `).join('');
+
+      // 分类列表
+      const catList = document.getElementById('manageCatList');
+      catList.innerHTML = cats.map(c => `
+        <div class="bg-white rounded-2xl px-3.5 py-2.5 flex items-center justify-between sweet-shadow">
+          <div class="text-[14px] font-bold text-[#4A2E35]">${c.icon || '💗'} ${c.name}</div>
+          <button onclick="window.deleteCategory('${c.id}')" class="px-2.5 py-1 rounded-lg bg-black/[0.04] text-[#9B7B83] text-[11px]">删除</button>
+        </div>
+      `).join('');
+    }
+
+    window.handleDishImageUpload = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const dataUrl = await compressImage(file, 360, true, 0.78);
+      state.tempDishImg = dataUrl;
+      const img = document.getElementById('dishImgPreview');
+      img.src = dataUrl;
+      img.classList.remove('hidden');
+      document.getElementById('dishImgPlaceholder').classList.add('hidden');
+    };
+
+    window.resetDishForm = () => {
+      state.editingDishId = null;
+      state.tempDishImg = '';
+      document.getElementById('dishFormTitle').textContent = '✨ 添加新菜品';
+      document.getElementById('cancelEditDishBtn').classList.add('hidden');
+      document.getElementById('dishNameInput').value = '';
+      document.getElementById('dishDefaultNoteInput').value = '';
+      document.getElementById('dishImgPreview').classList.add('hidden');
+      document.getElementById('dishImgPlaceholder').classList.remove('hidden');
+    };
+
+    window.openEditDish = (id) => {
+      const d = (state.roomData.dishes || []).find(x => x.id === id);
+      if (!d) return;
+      window.openManageModal('dishes');
+      state.editingDishId = d.id;
+      state.tempDishImg = d.image || '';
+      document.getElementById('dishFormTitle').textContent = '✏️ 编辑菜品';
+      document.getElementById('cancelEditDishBtn').classList.remove('hidden');
+      document.getElementById('dishNameInput').value = d.name;
+      document.getElementById('dishCatSelect').value = d.cat;
+      document.getElementById('dishDefaultNoteInput').value = d.note || '';
+      if (d.image) {
+        const img = document.getElementById('dishImgPreview');
+        img.src = d.image;
+        img.classList.remove('hidden');
+        document.getElementById('dishImgPlaceholder').classList.add('hidden');
+      } else {
+        document.getElementById('dishImgPreview').classList.add('hidden');
+        document.getElementById('dishImgPlaceholder').classList.remove('hidden');
+      }
+    };
+
+    window.saveDishItem = () => {
+      const name = document.getElementById('dishNameInput').value.trim();
+      if (!name) { showToast('请填写菜品名称'); return; }
+      const cat = document.getElementById('dishCatSelect').value;
+      const note = document.getElementById('dishDefaultNoteInput').value.trim();
+
+      if (state.editingDishId) {
+        const idx = state.roomData.dishes.findIndex(d => d.id === state.editingDishId);
+        if (idx > -1) {
+          state.roomData.dishes[idx] = { ...state.roomData.dishes[idx], name, cat, note, image: state.tempDishImg };
+        }
+        showToast('菜品已更新');
+      } else {
+        state.roomData.dishes.unshift({
+          id: 'd_' + Date.now(), name, cat, note, emoji: '🍽️', image: state.tempDishImg
+        });
+        showToast('新菜品已添加');
+      }
+      window.resetDishForm();
+      pushRoomData();
+      renderManageLists();
+    };
+
+    window.deleteDish = (id) => {
+      state.roomData.dishes = (state.roomData.dishes || []).filter(d => d.id !== id);
+      pushRoomData();
+      renderManageLists();
+      showToast('已删除菜品');
+    };
+
+    window.addCategory = () => {
+      const icon = document.getElementById('newCatIcon').value.trim() || '💗';
+      const name = document.getElementById('newCatName').value.trim();
+      if (!name) { showToast('请输入分类名称'); return; }
+      state.roomData.categories.push({ id: 'c_' + Date.now(), icon, name });
+      document.getElementById('newCatName').value = '';
+      pushRoomData();
+      renderManageLists();
+      showToast('已新增分类');
+    };
+
+    window.deleteCategory = (id) => {
+      state.roomData.categories = (state.roomData.categories || []).filter(c => c.id !== id);
+      if (state.activeCat === id) state.activeCat = 'all';
+      pushRoomData();
+      renderManageLists();
+      showToast('已删除分类');
+    };
+
+    // 设置与自定义桌面图标/资料
+    window.openSettingsModal = () => {
+      document.getElementById('editMyAvatarPreview').src = state.myAvatar;
+      document.getElementById('editMyNameInput').value = state.myName;
+      document.getElementById('editKitchenTitleInput').value = state.roomData.title || '我们的美食碎碎念';
+      document.getElementById('customIconPreview').src = state.appIcon;
+      document.getElementById('settingsModal').classList.remove('sheet-hidden');
+    };
+    window.closeSettingsModal = () => document.getElementById('settingsModal').classList.add('sheet-hidden');
+
+    window.handleMyAvatarUpload = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const dataUrl = await compressImage(file, 256, true, 0.8);
+      state.myAvatar = dataUrl;
+      localStorage.setItem('love_my_avatar', dataUrl);
+      document.getElementById('editMyAvatarPreview').src = dataUrl;
+      pushRoomData();
+      showToast('头像已更新');
+    };
+
+    window.handleCoverUpload = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const dataUrl = await compressImage(file, 720, false, 0.78);
+      state.roomData.coverImg = dataUrl;
+      pushRoomData();
+      showToast('封面背景已更新');
+    };
+
+    window.setCoverPreset = (grad) => {
+      state.roomData.coverImg = '';
+      state.roomData.coverBg = grad;
+      pushRoomData();
+      showToast('已切换封面渐变色');
+    };
+
+    window.saveProfileSettings = () => {
+      const n = document.getElementById('editMyNameInput').value.trim();
+      const t = document.getElementById('editKitchenTitleInput').value.trim();
+      if (n) { state.myName = n; localStorage.setItem('love_my_name', n); }
+      if (t) { state.roomData.title = t; }
+      pushRoomData();
+      showToast('资料已保存');
+    };
+
+    window.handleAppIconUpload = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const dataUrl = await compressImage(file, 256, true, 0.9);
+      state.appIcon = dataUrl;
+      localStorage.setItem('love_app_icon', dataUrl);
+      applyTouchIcon(dataUrl);
+      showToast('桌面图标已更新！请按指引添加到主屏幕');
+    };
+
+    // ---- 核心：导出高颜值订单长图海报（Canvas） ----
+    function loadImg(src) {
+      return new Promise((res) => {
+        if (!src) return res(null);
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => res(img);
+        img.onerror = () => res(null);
+        img.src = src;
+      });
+    }
+
+    function drawRoundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    window.openExportPoster = async () => {
+      const order = state.roomData.order || [];
+      if (order.length === 0) { showToast('清单还是空的哦'); return; }
+
+      showToast('正在绘制订单海报…');
+      const W = 750;
+      const headerH = 260;
+      const itemH = 118;
+      const footerH = 130;
+      const pad = 42;
+      const H = headerH + order.length * itemH + footerH;
+
+      const canvas = document.getElementById('posterCanvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      // 渐变奶昔背景
+      const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+      bgGrad.addColorStop(0, '#FFE8EF');
+      bgGrad.addColorStop(0.5, '#FFF5F7');
+      bgGrad.addColorStop(1, '#FFF1E8');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // 白色主小票卡片
+      drawRoundRect(ctx, pad, 34, W - pad * 2, H - 68, 36);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.shadowColor = 'rgba(255, 122, 162, 0.16)';
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 10;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+
+      // 顶部标题与日期
+      ctx.fillStyle = '#F05C8A';
+      ctx.font = 'bold 24px -apple-system, PingFang SC, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('💗  今日想吃清单  💗', W / 2, 92);
+
+      ctx.fillStyle = '#4A2E35';
+      ctx.font = 'bold 34px -apple-system, PingFang SC, sans-serif';
+      ctx.fillText(state.roomData.title || '我们的美食碎碎念', W / 2, 140);
+
+      const dateStr = new Date().toLocaleString('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      ctx.fillStyle = '#9B7B83';
+      ctx.font = '20px -apple-system, PingFang SC, sans-serif';
+      ctx.fillText(`${dateStr}  ·  小馆 ${state.roomCode}`, W / 2, 178);
+
+      // 双人头像
+      const partner = getPartnerProfile();
+      const myAvImg = await loadImg(state.myAvatar);
+      const paAvImg = await loadImg(partner.avatar);
+
+      function drawCircleAvatar(img, cx, cy, r) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        if (img) ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
+        else { ctx.fillStyle = '#FFE4EC'; ctx.fillRect(cx - r, cy - r, r * 2, r * 2); }
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+      drawCircleAvatar(myAvImg, W / 2 - 22, 226, 26);
+      drawCircleAvatar(paAvImg, W / 2 + 22, 226, 26);
+
+      // 虚线分割线
+      ctx.setLineDash([8, 8]);
+      ctx.strokeStyle = '#FFD1DF';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pad + 36, headerH + 10);
+      ctx.lineTo(W - pad - 36, headerH + 10);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 绘制每道菜品
+      let y = headerH + 34;
+      for (const item of order) {
+        drawRoundRect(ctx, pad + 32, y, W - pad * 2 - 64, itemH - 18, 22);
+        ctx.fillStyle = '#FFF8FA';
+        ctx.fill();
+
+        // 缩略图
+        const thumbX = pad + 50;
+        const thumbY = y + 14;
+        const thumbS = 72;
+        drawRoundRect(ctx, thumbX, thumbY, thumbS, thumbS, 16);
+        ctx.save();
+        ctx.clip();
+        const dishImg = await loadImg(item.image);
+        if (dishImg) {
+          ctx.drawImage(dishImg, thumbX, thumbY, thumbS, thumbS);
+        } else {
+          ctx.fillStyle = '#FFE4EC';
+          ctx.fillRect(thumbX, thumbY, thumbS, thumbS);
+          ctx.font = '38px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(item.emoji || '🍽️', thumbX + thumbS / 2, thumbY + 50);
+        }
+        ctx.restore();
+
+        // 菜名与点菜人
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#4A2E35';
+        ctx.font = 'bold 26px -apple-system, PingFang SC, sans-serif';
+        ctx.fillText(item.name, thumbX + 90, y + 40);
+
+        ctx.fillStyle = '#F05C8A';
+        ctx.font = '20px -apple-system, PingFang SC, sans-serif';
+        const meta = `${item.addedByName || '我'} 点选${item.note ? ` · ${item.note}` : ''}`;
+        ctx.fillText(meta.length > 20 ? meta.slice(0, 20) + '…' : meta, thumbX + 90, y + 74);
+
+        // 份数
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#F05C8A';
+        ctx.font = 'bold 28px -apple-system, PingFang SC, sans-serif';
+        ctx.fillText(`×${item.qty}`, W - pad - 56, y + 58);
+
+        y += itemH;
+      }
+
+      // 底部汇总与爱心落款
+      const total = order.reduce((s, o) => s + o.qty, 0);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#7D5660';
+      ctx.font = 'bold 23px -apple-system, PingFang SC, sans-serif';
+      ctx.fillText(`共 ${total} 道菜 · 一起好好吃饭就是最棒的浪漫`, W / 2, H - 86);
+
+      ctx.fillStyle = '#D1A6B1';
+      ctx.font = '18px -apple-system, PingFang SC, sans-serif';
+      ctx.fillText(`Made with Love · ${state.myName} & ${partner.name}`, W / 2, H - 54);
+
+      const dataUrl = canvas.toDataURL('image/png');
+      state.lastPosterDataUrl = dataUrl;
+      document.getElementById('posterPreviewImg').src = dataUrl;
+      document.getElementById('posterModal').classList.remove('hidden');
+    };
+
+    window.closeExportPoster = () => document.getElementById('posterModal').classList.add('hidden');
+
+    window.downloadPosterImage = () => {
+      if (!state.lastPosterDataUrl) return;
+      const a = document.createElement('a');
+      a.href = state.lastPosterDataUrl;
+      a.download = `我们的点菜清单_${new Date().toISOString().slice(0, 10)}.png`;
+      a.click();
+      showToast('图片已触发保存');
+    };
+
+    window.sharePosterImage = async () => {
+      if (!state.lastPosterDataUrl) return;
+      try {
+        const res = await fetch(state.lastPosterDataUrl);
+        const blob = await res.blob();
+        const file = new File([blob], 'couple_order.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: state.roomData.title,
+            text: '快来看看今天想吃什么呀💗'
+          });
+          return;
+        }
+      } catch (e) {}
+      showToast('当前环境请长按上方图片直接分享或保存');
+    };
+
+    // 启动初始化
+    window.addEventListener('DOMContentLoaded', async () => {
+      applyTouchIcon(state.appIcon);
+      await initCloud();
+      if (state.roomCode) {
+        subscribeRoom(state.roomCode);
+      } else {
+        renderAll();
+        document.getElementById('inviteModal').classList.remove('hidden');
+      }
+    });
+  </script>
+</body>
+</html>
