@@ -640,6 +640,7 @@
     cloudEnabled = !!currentUser;
       } catch (err) {
         cloudEnabled = false;
+showToast('同步失败: ' + (err.code || err.message));
       }
       updateSyncBadge();
     }
